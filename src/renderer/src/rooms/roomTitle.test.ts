@@ -498,7 +498,7 @@ describe('coordinator room title localization', () => {
     expect(roomDisplayTitle(renamed)).toBe('Muse 2 · 管理者管理')
   })
 
-  it('lists platform group chat bots under Group chats with regular bot row parity', async () => {
+  it('lists platform group chat bots under Group chats with bot actions except Pin', async () => {
     useBotStore.setState({
       bots: [{
         ...museBot,
@@ -529,7 +529,8 @@ describe('coordinator room title localization', () => {
     await fire(findButton(container, 'Actions for Research Room')!, 'click')
     expect(findButton(container, 'Rename')).toBeDefined()
     expect(findButton(container, 'Bot appearance')).toBeDefined()
-    expect(findButton(container, 'Pin')).toBeDefined()
+    expect(findButton(container, 'Pin')).toBeUndefined()
+    expect(findButton(container, 'Unpin')).toBeUndefined()
     expect(findButton(container, 'Delete bot')).toBeDefined()
   })
 })

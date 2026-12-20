@@ -72,6 +72,8 @@ export function BotConnectionsSection({
   const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline'>('all')
   const [editingBotId, setEditingBotId] = useState<string | null>(null)
   const [editingBotName, setEditingBotName] = useState('')
+  const [openMenuBotId, setOpenMenuBotId] = useState<string | null>(null)
+  const [confirmDeleteBotId, setConfirmDeleteBotId] = useState<string | null>(null)
   const cancelRename = useRef(false)
   const composingRename = useRef(false)
 
@@ -369,7 +371,13 @@ export function BotConnectionsSection({
                           >
                             {tr('Chat')}
                           </Button>
-                          <Menu>
+                          <Menu
+                            open={openMenuBotId === bot.id}
+                            onOpenChange={(open) => {
+                              setOpenMenuBotId((current) => (open ? bot.id : current === bot.id ? null : current))
+                              setConfirmDeleteBotId((current) => (open ? null : current === bot.id ? null : current))
+                            }}
+                          >
                             <MenuTrigger
                               aria-label={tr('More actions for {name}', { name: bot.name })}
                               className="press-icon grid size-7 place-items-center rounded-full text-ink-muted hover:bg-hover hover:text-ink"
@@ -377,10 +385,12 @@ export function BotConnectionsSection({
                               <MoreHorizontal className="size-4" />
                             </MenuTrigger>
                             <MenuContent align="end" side="bottom" className="min-w-40">
-                              <MenuItem onSelect={() => togglePinBot(bot.id)}>
-                                {bot.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-                                {bot.pinned ? tr('Unpin') : tr('Pin to sidebar')}
-                              </MenuItem>
+                              {(!groupChat || bot.pinned) && (
+                                <MenuItem onSelect={() => togglePinBot(bot.id)}>
+                                  {bot.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+                                  {bot.pinned ? tr('Unpin') : tr('Pin to sidebar')}
+                                </MenuItem>
+                              )}
                               {acc && (
                                 <MenuItem
                                   disabled={acc.pending}
@@ -398,8 +408,19 @@ export function BotConnectionsSection({
                                 </MenuItem>
                               )}
                               <MenuSeparator />
-                              <MenuItem danger onSelect={() => void removeBot(bot.id)}>
-                                <Trash2 aria-hidden /> {tr('Delete bot')}
+                              <MenuItem
+                                danger
+                                className={cn(confirmDeleteBotId === bot.id && 'bg-status-error/10 data-[highlighted]:bg-status-error/15')}
+                                onSelect={(event) => {
+                                  if (confirmDeleteBotId !== bot.id) {
+                                    event.preventDefault()
+                                    setConfirmDeleteBotId(bot.id)
+                                    return
+                                  }
+                                  void removeBot(bot.id)
+                                }}
+                              >
+                                <Trash2 aria-hidden /> {confirmDeleteBotId === bot.id ? tr('Click again to delete') : tr('Delete bot')}
                               </MenuItem>
                             </MenuContent>
                           </Menu>

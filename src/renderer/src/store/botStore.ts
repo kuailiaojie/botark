@@ -2208,7 +2208,7 @@ export const useBotStore = create<BotHubState>()(
         ? trimmed.startsWith('room:')
         : matchedAgent
           ? matchedAgent.isGroup === true
-          : botBefore.isGroup === true
+          : !changed && botBefore.isGroup === true
       const nextBot = setBotIsGroup({
         ...botBefore,
         selectedAgentId: trimmed,

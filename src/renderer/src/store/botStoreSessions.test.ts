@@ -1545,6 +1545,31 @@ describe('selected agent group classification', () => {
     expect(store().bots[0]?.isGroup).toBe(true)
   })
 
+  it('clears stale isGroup when switching a Grok room bot to an uncached regular agent, but keeps it on same-agent reselect', () => {
+    const account = connected('grok')
+    const grokBot: Bot = {
+      ...bot,
+      id: 'bot_grok_group_uncached',
+      platformId: 'grok',
+      accountIds: [account.id],
+      activeAccountId: account.id,
+      selectedAgentId: 'room-uncached',
+      isGroup: true
+    }
+    useBotStore.setState({ bots: [grokBot], accounts: { [account.id]: account }, messages: {} })
+    vi.spyOn(adapterRegistry, 'get').mockReturnValue({
+      listCachedAgents: () => [],
+      bindConversationAgent: vi.fn()
+    } as unknown as PlatformAdapter)
+
+    store().setSelectedAgent(grokBot.id, 'room-uncached')
+    expect(store().bots[0]?.isGroup).toBe(true)
+
+    store().setSelectedAgent(grokBot.id, 'new-regular-agent')
+    expect(store().bots[0]?.selectedAgentId).toBe('new-regular-agent')
+    expect(store().bots[0]?.isGroup).toBeUndefined()
+  })
+
   it('updates isGroup when switching between a DS Bot room and a regular member', () => {
     const account = connected('ds-bot')
     const dsBot: Bot = {

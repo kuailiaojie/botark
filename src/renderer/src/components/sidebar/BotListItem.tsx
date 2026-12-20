@@ -331,9 +331,11 @@ export const BotListItem = memo(function BotListItem({
             <MoreHorizontal className="size-3.5" />
           </MenuTrigger>
           <MenuContent align="start" side="bottom" className="min-w-48">
-            <MenuItem onSelect={() => togglePinBot(bot.id)}>
-              {bot.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />} {bot.pinned ? t('Unpin') : t('Pin')}
-            </MenuItem>
+            {(!isGroupChatBot(bot) || bot.pinned) && (
+              <MenuItem onSelect={() => togglePinBot(bot.id)}>
+                {bot.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />} {bot.pinned ? t('Unpin') : t('Pin')}
+              </MenuItem>
+            )}
             <MenuItem
               onSelect={() => {
                 setMenuOpen(false)

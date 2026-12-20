@@ -521,6 +521,43 @@ describe('sidebar overlay lock and inline rename', () => {
     expect(container.textContent).not.toContain('Research Room')
   })
 
+  it('hides Pin for unpinned platform group chats while keeping Unpin for legacy pinned group chats', async () => {
+    const workspaceBot = makeBot('workspace-bot')
+    const groupBot: Bot = {
+      ...makeBot('group-bot'),
+      name: 'Research Room',
+      platformId: 'grok',
+      isGroup: true
+    }
+    const renderItem = (bot: Bot) => act(async () => {
+      root.render(createElement(BotListItem, {
+        bot,
+        status: 'online',
+        last: undefined,
+        typing: false,
+        selected: false,
+        onSelect: () => {}
+      }))
+    })
+
+    await renderItem(workspaceBot)
+    await fire(findByAttr(container, 'data-bot-row')!, 'contextmenu')
+    expect(findItem(container, 'Pin')).toBeDefined()
+
+    await renderItem(groupBot)
+    expect(findItem(container, 'Pin')).toBeUndefined()
+    expect(findItem(container, 'Unpin')).toBeUndefined()
+
+    await renderItem({ ...groupBot, pinned: true })
+    const unpin = findItem(container, 'Unpin')
+    expect(unpin).toBeDefined()
+    expect(findItem(container, 'Pin')).toBeUndefined()
+
+    useBotStore.setState({ bots: [{ ...groupBot, pinned: true }] })
+    await fire(unpin!, 'click')
+    expect(useBotStore.getState().bots[0]?.pinned).toBe(false)
+  })
+
   it('restores focus to the section toggle after rename and scopes the drag tooltip to the toggle button', async () => {
     await act(async () => {
       root.render(createElement(BotList))
