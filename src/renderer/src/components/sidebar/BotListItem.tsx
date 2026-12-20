@@ -8,6 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { cn } from '@/lib/cn'
 import { previewTextSnippet } from '@/lib/format'
 import { useOverlayLock } from '@/lib/overlay'
+import { isGroupChatBot } from '@/lib/sidebarSections'
 import { useBotStore } from '@/store/botStore'
 import type { Bot, BotActivity, ChatMessage } from '@/types'
 import { t } from '@/lib/i18n'
@@ -344,7 +345,7 @@ export const BotListItem = memo(function BotListItem({
             <MenuItem onSelect={() => setAvatarEditorOpen(true)}>
               <Palette aria-hidden /> {t('Bot appearance')}
             </MenuItem>
-            {groups.length > 1 && (
+            {groups.length > 1 && !isGroupChatBot(bot) && (
               <>
                 <MenuSeparator />
                 <MenuLabel>{t('Move to section')}</MenuLabel>

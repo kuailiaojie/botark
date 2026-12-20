@@ -500,6 +500,27 @@ describe('sidebar overlay lock and inline rename', () => {
     }
   )
 
+  it('filters platform group chats out of workspace sections', async () => {
+    const workspaceBot = makeBot()
+    const groupBot: Bot = {
+      ...makeBot('group-bot'),
+      name: 'Research Room',
+      platformId: 'grok',
+      isGroup: true
+    }
+    useBotStore.setState({
+      bots: [workspaceBot, groupBot],
+      groups: [{ id: 'grp-a', name: 'Workspace' }],
+      sidebarCollapsed: false
+    })
+    await act(async () => {
+      root.render(createElement(BotList))
+    })
+
+    expect(container.textContent).toContain('Helper Bot')
+    expect(container.textContent).not.toContain('Research Room')
+  })
+
   it('restores focus to the section toggle after rename and scopes the drag tooltip to the toggle button', async () => {
     await act(async () => {
       root.render(createElement(BotList))
