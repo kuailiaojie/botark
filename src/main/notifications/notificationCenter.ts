@@ -127,10 +127,11 @@ export class DesktopNotificationCenter {
       return { shown: false, reason: 'category-disabled' }
     }
     if (this.seenKeys.has(payload.key)) return { shown: false, reason: 'duplicate' }
-    if (this.rateLimited()) return { shown: false, reason: 'rate-limited' }
+    const priority = payload.category === 'approvals'
+    if (!priority && this.rateLimited()) return { shown: false, reason: 'rate-limited' }
     if (!this.show(payload)) return { shown: false, reason: 'error' }
     this.seenKeys.add(payload.key)
-    this.recentSends.push(this.now())
+    if (!priority) this.recentSends.push(this.now())
     return { shown: true }
   }
 
@@ -182,7 +183,8 @@ export class DesktopNotificationCenter {
   }
 
   private applyBadgeCount(count: number): number {
-    const clamped = clampBadgeCount(count)
+    // Disabled notifications must not leave a stale/updated badge behind.
+    const clamped = this.prefs.enabled ? clampBadgeCount(count) : 0
     try {
       this.transport.setBadgeCount?.(clamped)
     } catch (error) {

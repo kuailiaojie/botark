@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DesktopNotificationClick, NotificationsRequest, NotificationsView } from '@shared/notifications'
+import type { DesktopNotificationClick, NotificationState, NotificationsRequest, NotificationsView } from '@shared/notifications'
 import type { DispatchMcpBridge, DispatchMcpStateView } from '@shared/dispatchMcp'
 import { useRooms } from '@/rooms/roomStore'
 import { useBotStore } from '@/store/botStore'
@@ -40,18 +40,49 @@ function notificationView(request: NotificationsRequest): NotificationsView {
 describe('desktop notification service', () => {
   const notificationRequests: NotificationsRequest[] = []
   const clickListeners = new Set<(payload: DesktopNotificationClick) => void>()
+  const stateListeners = new Set<(state: NotificationState) => void>()
+  let sendResults: Array<NotificationsView['sendResult'] | undefined> = []
+  let dispatchDecisions: NonNullable<DispatchMcpStateView['decisions']> = []
+  let dispatchListener: (() => void) | undefined
   let focusState: { visibilityState: string; focused: boolean }
   let unsubscribe: (() => void) | undefined
 
   beforeEach(() => {
     notificationRequests.length = 0
     clickListeners.clear()
+    stateListeners.clear()
+    sendResults = []
+    dispatchListener = undefined
     focusState = { visibilityState: 'hidden', focused: false }
     usePrefsStore.setState({ locale: 'en' })
     useRooms.setState({ rooms: [], errors: {} })
-    useBotStore.setState({ bots: [], accounts: {}, selectedBotId: null, canvasOpen: false, settingsOpen: false })
+    useBotStore.setState({
+      bots: [],
+      accounts: {},
+      selectedBotId: null,
+      canvasOpen: false,
+      canvasLens: 'overview',
+      settingsOpen: false,
+      webSessionOpen: false
+    })
 
-    const dispatchState: DispatchMcpStateView = {
+    dispatchDecisions = [
+      {
+        id: 'dispatch:1',
+        tokenId: 'tok-1',
+        tokenLabel: 'Claude Desktop',
+        clientAddress: '127.0.0.1',
+        tool: 'delegate_task',
+        category: 'send',
+        target: 'acc-1:agent-1',
+        agentName: 'Research Bot',
+        summary: 'Summarize the notes',
+        createdAtMs: Date.now(),
+        expiresAtMs: Date.now() + 60_000,
+        status: 'pending'
+      }
+    ]
+    const dispatchState = (): DispatchMcpStateView => ({
       config: {
         allowedTargets: [],
         confirmEachTask: true,
@@ -60,38 +91,37 @@ describe('desktop notification service', () => {
         tokens: []
       },
       runtime: { running: false },
-      decisions: [
-        {
-          id: 'dispatch:1',
-          tokenId: 'tok-1',
-          tokenLabel: 'Claude Desktop',
-          clientAddress: '127.0.0.1',
-          tool: 'delegate_task',
-          category: 'send',
-          target: 'acc-1:agent-1',
-          agentName: 'Research Bot',
-          summary: 'Summarize the notes',
-          createdAtMs: Date.now(),
-          expiresAtMs: Date.now() + 60_000,
-          status: 'pending'
-        }
-      ]
-    }
+      decisions: dispatchDecisions
+    })
     const dispatchMcp: Partial<DispatchMcpBridge> = {
       request: vi.fn(async (request: { op: string }) =>
-        request.op === 'listPendingDecisions' ? dispatchState : { ...dispatchState, decisions: [] }
+        request.op === 'listPendingDecisions' ? dispatchState() : { ...dispatchState(), decisions: [] }
       ),
-      onDecisionsChanged: () => () => {}
+      onDecisionsChanged: (listener) => {
+        dispatchListener = listener
+        return () => {
+          if (dispatchListener === listener) dispatchListener = undefined
+        }
+      }
     }
     const bridge = {
       notifications: {
         request: vi.fn(async (request: NotificationsRequest) => {
           notificationRequests.push(request)
-          return notificationView(request)
+          const view = notificationView(request)
+          if (request.op === 'send' && sendResults.length > 0) {
+            const next = sendResults.shift()
+            return next ? { ...view, sendResult: next } : view
+          }
+          return view
         }),
         onClick: (listener: (payload: DesktopNotificationClick) => void) => {
           clickListeners.add(listener)
           return () => clickListeners.delete(listener)
+        },
+        onStateChanged: (listener: (state: NotificationState) => void) => {
+          stateListeners.add(listener)
+          return () => stateListeners.delete(listener)
         }
       },
       dispatchMcp,
@@ -118,7 +148,9 @@ describe('desktop notification service', () => {
       accounts: originalAccounts,
       selectedBotId: originalSelected,
       canvasOpen: false,
-      settingsOpen: false
+      canvasLens: 'overview',
+      settingsOpen: false,
+      webSessionOpen: false
     })
     usePrefsStore.setState({ locale: originalLocale })
     vi.unstubAllGlobals()
@@ -197,5 +229,118 @@ describe('desktop notification service', () => {
     expect(useBotStore.getState().selectedBotId).toBe('bot-1')
     for (const listener of clickListeners) listener({ kind: 'approval' })
     expect(useBotStore.getState().canvasOpen).toBe(true)
+  })
+
+  it('retries rate-limited sends and only consumes renderer dedupe keys after shown or foreground-suppressed', async () => {
+    const bot = makeBot('bot-rl', 'Muse')
+    useBotStore.setState({ bots: [bot], selectedBotId: 'bot-rl' })
+    sendResults = [{ shown: false, reason: 'rate-limited' }, { shown: true }]
+
+    notifyBotReply(bot, { id: 'msg-rl', accountId: 'acc-1', text: 'Rate limited reply' })
+    await vi.waitFor(() => {
+      expect(
+        notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'reply:bot-rl:msg-rl')
+      ).toBe(true)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    notifyBotReply(bot, { id: 'msg-rl', accountId: 'acc-1', text: 'Rate limited reply' })
+    await vi.waitFor(() => {
+      expect(
+        notificationRequests.filter((r) => r.op === 'send' && r.payload.key === 'reply:bot-rl:msg-rl')
+      ).toHaveLength(2)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    notifyBotReply(bot, { id: 'msg-rl', accountId: 'acc-1', text: 'Rate limited reply' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      notificationRequests.filter((r) => r.op === 'send' && r.payload.key === 'reply:bot-rl:msg-rl')
+    ).toHaveLength(2)
+
+    focusState = { visibilityState: 'visible', focused: true }
+    notifyBotReply(bot, { id: 'msg-suppressed', accountId: 'acc-1', text: 'Visible reply' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'reply:bot-rl:msg-suppressed')
+    ).toBe(false)
+    focusState = { visibilityState: 'hidden', focused: false }
+    notifyBotReply(bot, { id: 'msg-suppressed', accountId: 'acc-1', text: 'Visible reply' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'reply:bot-rl:msg-suppressed')
+    ).toBe(false)
+  })
+
+  it('suppresses only visible targets: Decision Inbox overview lens and non-web-session chat', async () => {
+    const bot = makeBot('bot-web', 'Muse')
+    useBotStore.setState({ bots: [bot], selectedBotId: 'bot-web' })
+    focusState = { visibilityState: 'visible', focused: true }
+    unsubscribe = startDesktopNotifications()
+
+    notifyBotReply(bot, { id: 'msg-visible', accountId: 'acc-1', text: 'Visible' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'reply:bot-web:msg-visible')
+    ).toBe(false)
+
+    useBotStore.setState({ webSessionOpen: true })
+    notifyBotReply(bot, { id: 'msg-websession', accountId: 'acc-1', text: 'Web session reply' })
+    await vi.waitFor(() => {
+      expect(
+        notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'reply:bot-web:msg-websession')
+      ).toBe(true)
+    })
+
+    useBotStore.setState({ webSessionOpen: false, selectedBotId: null, canvasOpen: true, canvasLens: 'artifacts' })
+    dispatchDecisions = [
+      {
+        ...dispatchDecisions[0]!,
+        id: 'dispatch:artifacts',
+        summary: 'Not visible on artifacts lens'
+      }
+    ]
+    dispatchListener?.()
+    await vi.waitFor(() => {
+      expect(
+        notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'approval:dispatch:artifacts')
+      ).toBe(true)
+    })
+
+    useBotStore.setState({ canvasLens: 'overview' })
+    dispatchDecisions = [
+      {
+        ...dispatchDecisions[0]!,
+        id: 'dispatch:overview',
+        summary: 'Visible in Decision Inbox'
+      }
+    ]
+    dispatchListener?.()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      notificationRequests.some((r) => r.op === 'send' && r.payload.key === 'approval:dispatch:overview')
+    ).toBe(false)
+  })
+
+  it('recomputes the app badge when notifications are toggled and unread counts change', async () => {
+    useBotStore.setState({ bots: [makeBot('bot-badge', 'Muse', 3)] })
+    unsubscribe = startDesktopNotifications()
+    await vi.waitFor(() => {
+      expect(notificationRequests.some((r) => r.op === 'setBadgeCount' && r.count === 3)).toBe(true)
+    })
+
+    for (const listener of stateListeners) {
+      listener({ supported: true, enabled: false, categories: { approvals: true, replies: true, rooms: true } })
+    }
+    await vi.waitFor(() => {
+      const counts = notificationRequests.filter((r) => r.op === 'setBadgeCount').map((r) => r.count)
+      expect(counts[counts.length - 1]).toBe(0)
+    })
+
+    for (const listener of stateListeners) {
+      listener({ supported: true, enabled: true, categories: { approvals: true, replies: true, rooms: true } })
+    }
+    await vi.waitFor(() => {
+      const counts = notificationRequests.filter((r) => r.op === 'setBadgeCount').map((r) => r.count)
+      expect(counts[counts.length - 1]).toBe(3)
+    })
   })
 })

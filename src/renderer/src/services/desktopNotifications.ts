@@ -47,7 +47,9 @@ function notificationContext(): NotificationSuppressionContext {
     hasFocusedWindow,
     selectedBotId: state.selectedBotId,
     settingsOpen: state.settingsOpen,
-    canvasOpen: state.canvasOpen
+    canvasOpen: state.canvasOpen,
+    webSessionOpen: state.webSessionOpen,
+    canvasLens: state.canvasLens
   }
 }
 
@@ -55,9 +57,24 @@ function deliver(payload: DesktopNotificationPayload, target: NotificationSuppre
   const bridge = getBridge()?.notifications
   if (!bridge) return
   if (seenKeys.has(payload.key)) return
-  seenKeys.add(payload.key)
-  if (shouldSuppressNotification(notificationContext(), target)) return
-  void bridge.request({ op: 'send', payload }).catch(() => undefined)
+  if (shouldSuppressNotification(notificationContext(), target)) {
+    // The user is looking at the exact target (or its Decision Inbox); record
+    // the key so a later unrelated event does not replay a stale toast.
+    seenKeys.add(payload.key)
+    return
+  }
+  void bridge
+    .request({ op: 'send', payload })
+    .then((view) => {
+      const result = view.sendResult
+      // Only consume the renderer dedupe key once the OS accepted the toast
+      // (or main already had it). Rate-limited/disabled/error sends stay
+      // retryable by a later event for the same pending item.
+      if (result?.shown || result?.reason === 'duplicate') seenKeys.add(payload.key)
+    })
+    .catch(() => {
+      /* transient IPC failure: leave the key unconsumed for retry */
+    })
 }
 
 function resolveBotForAccount(accountId: string): Bot | undefined {
@@ -148,8 +165,6 @@ export function notifyBotReply(
   bot: Bot,
   message: { id: string; accountId: string; text?: string; media?: readonly unknown[] }
 ): void {
-  const bridge = getBridge()?.notifications
-  if (!bridge) return
   const payload = buildReplyNotificationPayload({
     botId: bot.id,
     messageId: message.id,
@@ -158,10 +173,8 @@ export function notifyBotReply(
     hasMedia: Boolean(message.media?.length),
     tr: t
   })
-  if (!payload || seenKeys.has(payload.key)) return
-  seenKeys.add(payload.key)
-  if (shouldSuppressNotification(notificationContext(), { kind: 'reply', botId: bot.id })) return
-  void bridge.request({ op: 'send', payload }).catch(() => undefined)
+  if (!payload) return
+  deliver(payload, { kind: 'reply', botId: bot.id })
 }
 
 async function pullInternalDecisions(isActive: () => boolean): Promise<void> {
@@ -273,15 +286,26 @@ export function startDesktopNotifications(): () => void {
   const unsubscribeClick = bridge.onClick((payload) => routeNotificationClick(payload))
 
   let lastBadge = -1
+  let badgeEnabled = true
+  let lastKnownEnabled: boolean | undefined
   const syncBadge = () => {
     if (!active) return
-    const count = useBotStore.getState().bots.reduce((sum, bot) => sum + (bot.unread ?? 0), 0)
+    const count = badgeEnabled
+      ? useBotStore.getState().bots.reduce((sum, bot) => sum + (bot.unread ?? 0), 0)
+      : 0
     if (count === lastBadge) return
     lastBadge = count
     void bridge.request({ op: 'setBadgeCount', count }).catch(() => undefined)
   }
   syncBadge()
   const unsubscribeBots = useBotStore.subscribe(syncBadge)
+  const unsubscribeState = bridge.onStateChanged?.((state) => {
+    if (!active || state.enabled === lastKnownEnabled) return
+    lastKnownEnabled = state.enabled
+    badgeEnabled = state.enabled
+    lastBadge = -1
+    syncBadge()
+  })
 
   return () => {
     active = false
@@ -290,6 +314,7 @@ export function startDesktopNotifications(): () => void {
     unsubCredential?.()
     unsubscribeRooms()
     unsubscribeBots()
+    unsubscribeState?.()
     unsubscribeClick()
     void bridge.request({ op: 'setBadgeCount', count: 0 }).catch(() => undefined)
   }

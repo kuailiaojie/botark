@@ -1,4 +1,4 @@
-import { app, ipcMain, Notification, type BrowserWindow } from 'electron'
+import { app, ipcMain, Notification, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import {
   NOTIFICATIONS_CHANNEL,
@@ -141,13 +141,39 @@ function getCenter(): DesktopNotificationCenter {
   return center
 }
 
+function assertDesktopSender(event: IpcMainInvokeEvent): void {
+  const win = windowProvider?.()
+  const contents = win?.webContents
+  if (
+    !win ||
+    win.isDestroyed() ||
+    !contents ||
+    contents.isDestroyed() ||
+    event.sender !== contents ||
+    !event.senderFrame ||
+    event.senderFrame !== contents.mainFrame
+  ) {
+    throw new Error('Desktop window required')
+  }
+}
+
 export function registerNotificationsIpc(getWindow: () => BrowserWindow | null): void {
   windowProvider = getWindow
   if (registered) return
   registered = true
-  ipcMain.handle(NOTIFICATIONS_CHANNEL, (_event, raw: unknown) => {
+  ipcMain.handle(NOTIFICATIONS_CHANNEL, (event, raw: unknown) => {
+    assertDesktopSender(event)
     return getCenter().request(parseRequest(raw))
   })
+}
+
+/** Clear the OS badge on app quit even if the renderer never unmounts. */
+export function clearNotificationBadge(): void {
+  try {
+    if (typeof app.setBadgeCount === 'function') app.setBadgeCount(0)
+  } catch {
+    /* unsupported platform / quitting */
+  }
 }
 
 /** Drop the cached controller/preferences so tests can start from a fresh userData dir. */

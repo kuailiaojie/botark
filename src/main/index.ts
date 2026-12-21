@@ -34,7 +34,7 @@ import { cancelAllDsBotRuns } from './dsbot/dsBotClient'
 import { autoStartMobileSyncServer, registerMobileSyncIpc, stopMobileSyncServer } from './mobileSync/mobileSyncIpc'
 import { registerPeerSyncIpc, stopPeerSync } from './peersync/ipc'
 import { registerTodayIpc } from './today/todayIpc'
-import { registerNotificationsIpc } from './notifications/notificationsIpc'
+import { clearNotificationBadge, registerNotificationsIpc } from './notifications/notificationsIpc'
 import { todayCancelLogin } from './today/todayClient'
 import { applyAllStoredProxies } from './muse/accountProxy'
 import { closeAllLocalProxyBridges } from './localProxyBridge'
@@ -267,6 +267,7 @@ let shutdownFinished = false
 
 app.on('before-quit', (event) => {
   quitting = true
+  clearNotificationBadge()
   if (shutdownFinished) return
   event.preventDefault()
   if (shutdownStarted) return

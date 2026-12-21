@@ -1,15 +1,17 @@
-import type { DesktopNotificationPayload } from '@shared/notifications'
+import { redactNotificationText, type DesktopNotificationPayload } from '@shared/notifications'
 import type { TFn } from '@/lib/i18n'
 import { stripMarkdownForPreview } from './canvasModel'
 
 export const NOTIFICATION_PREVIEW_MAX = 160
 
-/** One-line, Markdown-free preview for native OS notification bodies. */
+/** One-line, Markdown-free, lock-screen-safe preview for native OS notification bodies. */
 export function notificationPreview(text: string, max = NOTIFICATION_PREVIEW_MAX): string {
   const stripped = stripMarkdownForPreview(text).trim()
   if (!stripped) return ''
-  const chars = Array.from(stripped)
-  if (chars.length <= max) return stripped
+  const safe = redactNotificationText(stripped)
+  if (!safe) return ''
+  const chars = Array.from(safe)
+  if (chars.length <= max) return safe
   return `${chars.slice(0, Math.max(0, max - 1)).join('').trimEnd()}…`
 }
 
@@ -19,6 +21,10 @@ export interface NotificationSuppressionContext {
   selectedBotId: string | null
   settingsOpen: boolean
   canvasOpen: boolean
+  /** ChatArea unmounts the transcript/approvals when the embedded web session is open. */
+  webSessionOpen?: boolean
+  /** WorkspaceCanvas only mounts the Decision Inbox on the overview lens. */
+  canvasLens?: 'overview' | 'artifacts'
 }
 
 export type NotificationSuppressionTarget =
@@ -36,10 +42,14 @@ export function shouldSuppressNotification(
   target: NotificationSuppressionTarget
 ): boolean {
   if (context.visibilityState !== 'visible' || !context.hasFocusedWindow) return false
-  if (target.kind === 'approval') return context.canvasOpen && !context.settingsOpen
+  if (target.kind === 'approval') {
+    return !context.settingsOpen && context.canvasOpen && (context.canvasLens ?? 'overview') === 'overview'
+  }
   if (context.settingsOpen || context.canvasOpen) return false
   if (target.roomId) return context.selectedBotId === target.roomId
-  if (target.botId) return context.selectedBotId === target.botId
+  if (target.botId) {
+    return context.selectedBotId === target.botId && !context.webSessionOpen
+  }
   return false
 }
 

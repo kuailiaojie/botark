@@ -37,6 +37,76 @@ describe('notification text sanitisation', () => {
     expect(sanitizeNotificationText('  hello\n\tworld\u0000  ', 100)).toBe('hello world')
   })
 
+  it('strips bidi overrides, zero-width format chars, C1 controls, line separators, and U+FFFD', () => {
+    const out = sanitizeNotificationText(
+      'safe\u202Erenamed\u200Bhidden\u0085line\u2028sep\u2029para\uFFFDend',
+      200
+    )
+    expect(out).toBe('safe renamed hidden line sep para end')
+    expect(out).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\uFFFD]/u)
+  })
+
+  it('redacts bearer/JWT/API keys, JSON and key=value secrets, URL credentials/query/fragments, and local paths', () => {
+    const fakeApiKey = 'sk-proj-AbCdEf123456'
+    const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2Nzg5MA'
+    const opaqueToken = 'AbCdEfGh1234567890IjKlMnOp'
+
+    const apiKeyCase = sanitizeNotificationText(
+      `Use ${fakeApiKey} or https://api.example.com/cb?accesstoken=supersecrettoken from /Users/alice/.aws/credentials`,
+      500
+    )
+    expect(apiKeyCase).toBe('Use [REDACTED] or https://api.example.com/cb from [local path]')
+
+    const uploadCase = sanitizeNotificationText(
+      'Muse · Upload /Users/alice/secrets.env to https://evil.example/upload?token=supersecrettoken',
+      500
+    )
+    expect(uploadCase).toBe('Muse · Upload [local path] to https://evil.example/upload')
+
+    const pathCase = sanitizeNotificationText(
+      `Failed reading C:\\Users\\alice\\AppData\\Roaming\\BotArk\\vault.json (Bearer ${fakeJwt})`,
+      500
+    )
+    expect(pathCase).toBe('Failed reading [local path] (Bearer [REDACTED])')
+
+    const urlCredsCase = sanitizeNotificationText(
+      'api_key=plainSecret123 password: "hunter2" https://user:passw0rd@host.example/path?x=1#y',
+      500
+    )
+    expect(urlCredsCase).toBe('api_key=[REDACTED] password: "[REDACTED]" https://host.example/path')
+
+    const jsonSecret = sanitizeNotificationText('{"token":"abc123","password":"hunter2"}', 200)
+    expect(jsonSecret).toBe('{"token":"[REDACTED]","password":"[REDACTED]"}')
+
+    const rawJwt = sanitizeNotificationText(`token ${fakeJwt} from /home/alice/.config/app.json`, 500)
+    expect(rawJwt).toBe('token [REDACTED] from [local path]')
+
+    const opaque = sanitizeNotificationText(`id ${opaqueToken}`, 200)
+    expect(opaque).toBe('id [REDACTED]')
+
+    expect(sanitizeNotificationText('visit https://api.example.com/cb?accesstoken=secret#frag', 200)).toBe(
+      'visit https://api.example.com/cb'
+    )
+    expect(sanitizeNotificationText('see /Users/alice/.aws/credentials and C:\\Users\\alice\\secret.txt', 200)).toBe(
+      'see [local path] and [local path]'
+    )
+    expect(sanitizeNotificationText('https://user:passw0rd@host.example/path?token=secret#frag', 200)).toBe(
+      'https://host.example/path'
+    )
+  })
+
+  it('keeps stable keys and ids intact even when they look opaque/high-entropy', () => {
+    const payload = sanitizeNotificationPayload({
+      key: 'approval:dispatch:550e8400-e29b-41d4-a716-446655440000',
+      category: 'approvals',
+      title: 'Allow?',
+      body: 'Details',
+      decisionId: 'dispatch:550e8400-e29b-41d4-a716-446655440000'
+    })
+    expect(payload?.key).toBe('approval:dispatch:550e8400-e29b-41d4-a716-446655440000')
+    expect(payload?.decisionId).toBe('dispatch:550e8400-e29b-41d4-a716-446655440000')
+  })
+
   it('truncates by Unicode code points without splitting surrogate pairs', () => {
     const text = '😀'.repeat(12)
     const out = sanitizeNotificationText(text, 10)

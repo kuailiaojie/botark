@@ -14,6 +14,7 @@ import {
   type NotificationsView
 } from '@shared/notifications'
 import {
+  clearNotificationBadge,
   registerNotificationsIpc,
   resetNotificationsForTests
 } from '@main/notifications/notificationsIpc'
@@ -129,6 +130,13 @@ describe('E2E: unified desktop notifications bridge', () => {
     expect((await notify({ op: 'setBadgeCount', count: -2 })).badgeCount).toBe(0)
     expect(electronHarness.badgeCount).toBe(0)
 
+    await notify({ op: 'setEnabled', enabled: false })
+    expect((await notify({ op: 'setBadgeCount', count: 9 })).badgeCount).toBe(0)
+    expect(electronHarness.badgeCount).toBe(0)
+    electronHarness.badgeCount = 5
+    clearNotificationBadge()
+    expect(electronHarness.badgeCount).toBe(0)
+
     MockNotification.isSupportedFn = () => false
     resetNotificationsForTests()
     const state = await notify({ op: 'getState' })
@@ -141,5 +149,46 @@ describe('E2E: unified desktop notifications bridge', () => {
         })
       ).sendResult
     ).toEqual({ shown: false, reason: 'unsupported' })
+  })
+
+  it('rejects IPC calls from forged subframes/senders', async () => {
+    const handler = electronHarness.ipcHandlers.get(NOTIFICATIONS_CHANNEL)!
+    const payload = { key: 'forged', category: 'approvals', kind: 'approval', title: 'Forged', body: 'Toast' }
+    expect(() => handler({ sender: {}, senderFrame: {} } as never, { op: 'send', payload })).toThrow(
+      'Desktop window required'
+    )
+    expect(() =>
+      handler(
+        { sender: win.webContents, senderFrame: {} } as never,
+        { op: 'setBadgeCount', count: 9 }
+      )
+    ).toThrow('Desktop window required')
+    expect(() =>
+      handler(
+        { sender: {}, senderFrame: win.webContents.mainFrame } as never,
+        { op: 'setEnabled', enabled: false }
+      )
+    ).toThrow('Desktop window required')
+    expect(electronHarness.badgeCount).toBe(0)
+    expect(MockNotification.instances).toHaveLength(0)
+  })
+
+  it('redacts secrets, URL query/userinfo, and local paths before creating the OS notification', async () => {
+    const result = await notify({
+      op: 'send',
+      payload: {
+        key: 'approval:privacy',
+        category: 'approvals',
+        kind: 'approval',
+        title: 'Approve \u202Enow',
+        body: 'Use sk-proj-AbCdEf123456 at https://user:passw0rd@api.example.com/cb?accesstoken=supersecrettoken from /Users/alice/.aws/credentials',
+        decisionId: 'dispatch:privacy'
+      }
+    })
+    expect(result.sendResult).toEqual({ shown: true })
+    expect(MockNotification.instances[0]!.options).toEqual({
+      title: 'Approve now',
+      body: 'Use [REDACTED] at https://api.example.com/cb from [local path]'
+    })
   })
 })

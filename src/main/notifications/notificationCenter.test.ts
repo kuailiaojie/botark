@@ -145,6 +145,63 @@ describe('DesktopNotificationCenter', () => {
     ).toEqual({ shown: true })
   })
 
+  it('exempts approvals from the chatty-reply rate limit and does not let them consume its budget', () => {
+    let now = 1_000
+    const { transport, shown } = createTransport()
+    const center = new DesktopNotificationCenter({ transport, now: () => now })
+    for (let i = 0; i < 10; i += 1) {
+      expect(
+        center.request({
+          op: 'send',
+          payload: { key: `reply-${i}`, category: 'replies', title: 'Bot', body: `Reply ${i}` }
+        }).sendResult
+      ).toEqual({ shown: true })
+    }
+    // 60-second auto-deny approvals must still notify even during a reply burst.
+    expect(
+      center.request({
+        op: 'send',
+        payload: {
+          key: 'approval:dispatch:1',
+          category: 'approvals',
+          kind: 'approval',
+          title: 'Allow dispatch?',
+          body: 'Needs approval'
+        }
+      }).sendResult
+    ).toEqual({ shown: true })
+    expect(
+      center.request({
+        op: 'send',
+        payload: { key: 'reply-overflow', category: 'replies', title: 'Bot', body: 'Too many' }
+      }).sendResult
+    ).toEqual({ shown: false, reason: 'rate-limited' })
+
+    // Approvals themselves never consume the reply budget.
+    now += 5_000
+    for (let i = 0; i < 10; i += 1) {
+      expect(
+        center.request({
+          op: 'send',
+          payload: {
+            key: `approval-burst-${i}`,
+            category: 'approvals',
+            kind: 'approval',
+            title: `Approval ${i}`,
+            body: 'Needs approval'
+          }
+        }).sendResult
+      ).toEqual({ shown: true })
+    }
+    expect(
+      center.request({
+        op: 'send',
+        payload: { key: 'reply-after-approvals', category: 'replies', title: 'Bot', body: 'Still works' }
+      }).sendResult
+    ).toEqual({ shown: true })
+    expect(shown.length).toBe(22)
+  })
+
   it('focuses the window and routes the click target', () => {
     const { transport, shown, clicks, state } = createTransport()
     const center = new DesktopNotificationCenter({ transport })
@@ -206,7 +263,7 @@ describe('DesktopNotificationCenter', () => {
     })
   })
 
-  it('clamps badge counts and forwards them to the transport', () => {
+  it('clamps badge counts, forwards them to the transport, and keeps the badge cleared while disabled', () => {
     const { transport, badges } = createTransport()
     const center = new DesktopNotificationCenter({ transport })
     expect(clampBadgeCount(-4)).toBe(0)
@@ -216,5 +273,9 @@ describe('DesktopNotificationCenter', () => {
     expect(center.request({ op: 'setBadgeCount', count: 7 }).badgeCount).toBe(7)
     expect(center.request({ op: 'setBadgeCount', count: -1 }).badgeCount).toBe(0)
     expect(badges).toEqual([7, 0])
+
+    center.request({ op: 'setEnabled', enabled: false })
+    expect(center.request({ op: 'setBadgeCount', count: 9 }).badgeCount).toBe(0)
+    expect(badges[badges.length - 1]).toBe(0)
   })
 })
