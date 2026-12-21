@@ -136,12 +136,16 @@ const DATA_URI_RE = /\bdata:[\w.+/-]*(?:;[\w.+-]+=[\w.+-]+)*;base64,[a-z\d+/=_-]
 const TRAILING_URL_PUNCTUATION_RE = /[.,;:!?)}\],，。；：！？、]+$/u
 const SECRET_KEY_SOURCE =
   '(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?(?:token|id|key)|auth(?:[_-]?token|[_-]?key|orization)?|cookie|bearer|private[_-]?key|client[_-]?secret|otp|passcode|passkey|cvv|cvc|card[_-]?number)'
-const JSON_DOUBLE_KEY_SECRET_RE = new RegExp(`("${SECRET_KEY_SOURCE}"\\s*:\\s*)("[^"]*"|'[^']*'|[^,\\s}\\]]+)`, 'gi')
-const JSON_SINGLE_KEY_SECRET_RE = new RegExp(`('${SECRET_KEY_SOURCE}'\\s*:\\s*)("[^"]*"|'[^']*'|[^,\\s}\\]]+)`, 'gi')
-const KEY_VALUE_SECRET_RE = new RegExp(`(\\b${SECRET_KEY_SOURCE}\\b\\s*[:=]\\s*)("[^"]*"|'[^']*'|[^\\s,;&}\\]]+)`, 'gi')
+// Match existing `[REDACTED]`/bracketed values whole, and consume `]` inside an
+// unquoted value (`abc]def`) without eating a closing delimiter (`[token=abc]`).
+const JSON_SECRET_VALUE_SOURCE = String.raw`"[^"]*"|'[^']*'|\[[^\]\r\n]*\]|[^,\s}\]]+(?:\]+[^,\s}\]]+)*`
+const KEY_VALUE_SECRET_SOURCE = String.raw`"[^"]*"|'[^']*'|\[[^\]\r\n]*\]|[^\s,;&}\]]+(?:\]+[^\s,;&}\]]+)*`
+const JSON_DOUBLE_KEY_SECRET_RE = new RegExp(`("${SECRET_KEY_SOURCE}"\\s*:\\s*)(${JSON_SECRET_VALUE_SOURCE})`, 'gi')
+const JSON_SINGLE_KEY_SECRET_RE = new RegExp(`('${SECRET_KEY_SOURCE}'\\s*:\\s*)(${JSON_SECRET_VALUE_SOURCE})`, 'gi')
+const KEY_VALUE_SECRET_RE = new RegExp(`(\\b${SECRET_KEY_SOURCE}\\b\\s*[:=]\\s*)(${KEY_VALUE_SECRET_SOURCE})`, 'gi')
 
 const PREFIX_SECRET_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(Bearer)\s+[^\s,;)\]"']+/gi,
+  /\b(Bearer)\s+(?:\[REDACTED\]|[^\s,;)\]"']+(?:\]+[^\s,;)\]"']+)*)/gi,
   /\b(Basic)\s+[A-Za-z0-9+/=]{12,}/g,
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
   /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/g,
@@ -236,6 +240,8 @@ export function redactNotificationText(value: unknown): string {
   text = redactNotificationUrls(text)
   text = redactNotificationPaths(text)
   text = redactNotificationSecrets(text)
+  // Redacting a glued secret (`sk-…/Users/alice`) can expose a leading `/` to the path pass.
+  text = redactNotificationPaths(text)
   return normalizeNotificationWhitespace(text)
 }
 

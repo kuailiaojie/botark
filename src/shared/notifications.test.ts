@@ -5,6 +5,7 @@ import {
   createBoundedKeySet,
   defaultNotificationPreferences,
   normalizeNotificationPreferences,
+  redactNotificationText,
   sanitizeNotificationClick,
   sanitizeNotificationPayload,
   sanitizeNotificationText
@@ -93,6 +94,43 @@ describe('notification text sanitisation', () => {
     expect(sanitizeNotificationText('https://user:passw0rd@host.example/path?token=secret#frag', 200)).toBe(
       'https://host.example/path'
     )
+  })
+
+  it('keeps redaction idempotent and redacts unquoted values containing closing brackets', () => {
+    expect(redactNotificationText('Password: [REDACTED]')).toBe('Password: [REDACTED]')
+    expect(redactNotificationText('Bearer [REDACTED]')).toBe('Bearer [REDACTED]')
+    expect(redactNotificationText('Password: abc]def')).toBe('Password: [REDACTED]')
+    expect(redactNotificationText('token=[abc]')).toBe('token=[REDACTED]')
+    expect(redactNotificationText('{"password": hunter2}')).toBe('{"password": [REDACTED]}')
+    expect(redactNotificationText('[password=hunter2, user=bob]')).toBe('[password=[REDACTED], user=bob]')
+
+    const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNDU2Nzg5MA'
+    const inputs = [
+      'Password: hunter2',
+      'Password: [REDACTED]',
+      'Password: abc]def',
+      'password: "hunter2"',
+      "password: 'hunter2'",
+      'token=[abc]',
+      '[password=hunter2]',
+      '[password=hunter2, user=bob]',
+      '{"token":"abc123","password":"hunter2"}',
+      "{'secret': 'abc123'}",
+      '{"password": hunter2}',
+      'Bearer abcdef123456',
+      `Authorization: Bearer ${fakeJwt}`,
+      'Basic dXNlcjpwYXNzd29yZA==',
+      'Use sk-proj-AbCdEf123456 from /Users/alice/.aws/credentials',
+      'sk-proj-AbCdEf123456/Users/alice/.aws/credentials',
+      'https://user:passw0rd@host.example/path?token=secret#frag',
+      'ftp://user:pass@host.example/file',
+      'C:\\Users\\alice\\vault.json',
+      'safe\u202Erenamed\u200Bhidden\nline'
+    ]
+    for (const input of inputs) {
+      const once = redactNotificationText(input)
+      expect(redactNotificationText(once)).toBe(once)
+    }
   })
 
   it('keeps stable keys and ids intact even when they look opaque/high-entropy', () => {
