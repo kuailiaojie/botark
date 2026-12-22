@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PeerRoomView } from '@shared/peerSync'
 import { usePeerRoomPrefs } from '@/components/peers/peerRoomPrefs'
+import { isViewingPeerRoom, markPeerRoomReadIfViewing } from '@/components/peers/peerRoomRead'
 import { usePeerSelection } from '@/services/peerSelection'
 import { usePeerSyncState } from '@/services/peerSyncBridge'
 import { useBotStore } from '@/store/botStore'
@@ -124,5 +125,38 @@ describe('unified workspace navigation order', () => {
     selectWorkspaceNavigationItem({ kind: 'peerRoom', id: 'p3' })
     expect(usePeerSelection.getState().selectedRoomId).toBe('p3')
     expect(useBotStore.getState().selectedBotId).toBeNull()
+  })
+
+  it('clears a lingering bot web session when entering a PeerSync room so unread can clear', () => {
+    useBotStore.setState({
+      bots,
+      groups,
+      selectedBotId: 'b1',
+      webSessionOpen: true,
+      webSessionTargetUrl: 'https://example.test/session'
+    })
+    useRooms.setState({ rooms: localRooms })
+    usePeerSyncState.setState({ state: { rooms: peerRooms } as never })
+    usePeerRoomPrefs.setState({ pinned: peerPinned, lastRead: {}, appearance: {} })
+
+    selectWorkspaceNavigationItem({ kind: 'peerRoom', id: 'p1' })
+    expect(usePeerSelection.getState().selectedRoomId).toBe('p1')
+    expect(useBotStore.getState().selectedBotId).toBeNull()
+    expect(useBotStore.getState().webSessionOpen).toBe(false)
+    expect(useBotStore.getState().webSessionTargetUrl).toBeNull()
+    expect(isViewingPeerRoom('p1')).toBe(true)
+    markPeerRoomReadIfViewing('p1', 123)
+    expect(usePeerRoomPrefs.getState().lastRead.p1).toBe(123)
+
+    useBotStore.setState({
+      selectedBotId: 'r1',
+      webSessionOpen: true,
+      webSessionTargetUrl: 'https://example.test/session'
+    })
+    usePeerSelection.getState().clear()
+    useBotStore.getState().selectAdjacentBot(1)
+    expect(usePeerSelection.getState().selectedRoomId).toBe('p1')
+    expect(useBotStore.getState().webSessionOpen).toBe(false)
+    expect(useBotStore.getState().webSessionTargetUrl).toBeNull()
   })
 })

@@ -18,7 +18,13 @@ export function workspaceNavigationSnapshot(): WorkspaceNavigationItem[] {
 
 export function selectWorkspaceNavigationItem(item: WorkspaceNavigationItem): void {
   if (item.kind === 'peerRoom') {
-    useBotStore.setState({ selectedBotId: null, settingsOpen: false, canvasOpen: false })
+    useBotStore.setState({
+      selectedBotId: null,
+      settingsOpen: false,
+      canvasOpen: false,
+      webSessionOpen: false,
+      webSessionTargetUrl: null
+    })
     usePeerSelection.getState().selectRoom(item.id)
     return
   }

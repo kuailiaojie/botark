@@ -1558,7 +1558,13 @@ export const useBotStore = create<BotHubState>()(
       if (!next) return
       if (next.kind === 'peerRoom') {
         usePeerSelection.getState().selectRoom(next.id)
-        set({ selectedBotId: null, settingsOpen: false, canvasOpen: false })
+        set({
+          selectedBotId: null,
+          settingsOpen: false,
+          canvasOpen: false,
+          webSessionOpen: false,
+          webSessionTargetUrl: null
+        })
       } else {
         get().selectBot(next.id)
       }

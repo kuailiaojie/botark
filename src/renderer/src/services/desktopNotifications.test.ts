@@ -317,11 +317,13 @@ describe('desktop notification service', () => {
     expect(useBotStore.getState().selectedBotId).toBe('collab-room-1')
     expect(usePeerSelection.getState().selectedRoomId).toBeNull()
 
-    useBotStore.setState({ canvasOpen: true })
+    useBotStore.setState({ canvasOpen: true, webSessionOpen: true, webSessionTargetUrl: 'https://example.test' })
     for (const listener of clickListeners) listener({ kind: 'reply', roomId: 'peer-room-1' })
     expect(usePeerSelection.getState().selectedRoomId).toBe('peer-room-1')
     expect(useBotStore.getState().selectedBotId).toBeNull()
     expect(useBotStore.getState().canvasOpen).toBe(false)
+    expect(useBotStore.getState().webSessionOpen).toBe(false)
+    expect(useBotStore.getState().webSessionTargetUrl).toBeNull()
 
     for (const listener of clickListeners) listener({ kind: 'reply', roomId: 'missing-room' })
     expect(usePeerSelection.getState().selectedRoomId).toBe('peer-room-1')

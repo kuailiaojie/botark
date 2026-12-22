@@ -19,7 +19,9 @@ function openSidebarPeerRoom(roomId: string, lastAt?: number) {
   useBotStore.setState({
     selectedBotId: null,
     settingsOpen: false,
-    canvasOpen: false
+    canvasOpen: false,
+    webSessionOpen: false,
+    webSessionTargetUrl: null
   })
   usePeerSelection.getState().selectRoom(roomId)
   usePeerRoomPrefs.getState().markRead(roomId, lastAt ?? Date.now())

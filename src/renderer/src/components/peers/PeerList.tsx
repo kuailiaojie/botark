@@ -21,7 +21,9 @@ export function PeerList({ compact = false }: { compact?: boolean }) {
       selectedBotId: null,
       infoPanelOpen: false,
       settingsOpen: false,
-      canvasOpen: false
+      canvasOpen: false,
+      webSessionOpen: false,
+      webSessionTargetUrl: null
     })
     selectPeer(peerId)
   }
