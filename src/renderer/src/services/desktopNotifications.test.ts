@@ -69,7 +69,8 @@ function makePeerSyncState(roomIds: readonly string[]): PeerSyncStateView {
     roomTranscripts: {},
     localBots: [],
     pendingBots: [],
-    botApprovals: []
+    botApprovals: [],
+    relay: { enabled: false, url: null, status: 'off', error: null }
   }
 }
 
