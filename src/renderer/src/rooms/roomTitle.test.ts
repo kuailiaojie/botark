@@ -8,7 +8,7 @@ import type { Bot } from '@/types'
 import type { CollabRoom } from './model'
 import { flushRoomPersistence, renameRoom, setRoomAdministrator, stopRoom, useRooms } from './roomStore'
 import { roomDisplayTitle } from './roomTitle'
-import { RoomList } from './RoomSidebarList'
+import { BotList } from '@/components/sidebar/BotList'
 
 vi.hoisted(() => {
   class FakeEvent {
@@ -330,10 +330,6 @@ async function typeInto(input: TestNode, text: string) {
   await fire(input, 'input')
 }
 
-async function submitForm(root: TestNode) {
-  const form = allNodes(root).find((node) => node.nodeName === 'FORM')!
-  await fire(form, 'submit')
-}
 
 const museBot: Bot = {
   id: 'Muse',
@@ -345,7 +341,7 @@ const museBot: Bot = {
 } as Bot
 
 function seedBots() {
-  useBotStore.setState({ bots: [museBot], accounts: {}, selectedBotId: undefined, settingsOpen: false })
+  useBotStore.setState({ bots: [museBot], accounts: {}, groups: [{ id: 'g-work', name: 'Workspace' }], sidebarCollapsed: false, selectedBotId: undefined, settingsOpen: false })
   useRooms.setState({ rooms: [], speakers: {}, errors: {}, slackDestinations: {} })
 }
 
@@ -441,16 +437,15 @@ describe('coordinator room title localization', () => {
     expect(container.textContent).not.toContain('Muse · 管理员调度')
   })
 
-  it('seeds the compact rename dialog with the canonical title and skips no-op submits', async () => {
+  it('seeds inline rename with the canonical title and skips no-op commits', async () => {
     const id = setRoomAdministrator('Muse', true)!
     // Simulate a canonical title already in storage from an older version.
     useRooms.setState((s) => ({ rooms: s.rooms.map((r) => (r.id === id ? { ...r, title: 'Muse · 管理员调度' } : r)) }))
     root = createRoot(container as unknown as Element)
     await act(async () => {
-      root!.render(createElement(RoomList, { compact: true }))
+      root!.render(createElement(BotList))
     })
 
-    expect(findButton(container, 'Muse · Admin-managed')).toBeDefined()
     await fire(findButton(container, 'Actions for Muse · Admin-managed')!, 'click')
     await fire(findButton(container, 'Rename')!, 'click')
 
@@ -458,20 +453,30 @@ describe('coordinator room title localization', () => {
     expect(input.value).toBe('Muse · 管理员调度')
 
     const roomsBefore = useRooms.getState().rooms
-    await submitForm(container)
+    await fire(input, 'keydown', { key: 'Enter' })
     expect(useRooms.getState().rooms).toBe(roomsBefore)
     expect(useRooms.getState().rooms.find((r) => r.id === id)?.title).toBe('Muse · 管理员调度')
 
     await fire(findButton(container, 'Actions for Muse · Admin-managed')!, 'click')
     await fire(findButton(container, 'Rename')!, 'click')
     await typeInto(findInput(container, 'Group chat name')!, 'Muse Desk · 管理员调度')
-    await submitForm(container)
+    await fire(findInput(container, 'Group chat name')!, 'keydown', { key: 'Enter' })
     expect(useRooms.getState().rooms.find((r) => r.id === id)?.title).toBe('Muse Desk · 管理员调度')
 
     await act(async () => {
       usePrefsStore.setState({ locale: 'ja' })
     })
     expect(roomDisplayTitle(useRooms.getState().rooms.find((r) => r.id === id)!)).toBe('Muse Desk · 管理者管理')
+
+    await act(async () => {
+      useBotStore.setState({ sidebarCollapsed: true })
+      root!.render(createElement(BotList))
+    })
+    expect(allNodes(container).some((node) =>
+      node.attributes?.['data-bot-row'] !== undefined &&
+      typeof node.attributes?.title === 'string' &&
+      node.attributes.title.startsWith('Muse Desk')
+    )).toBe(true)
   })
 
   it('keeps the canonical suffix when editing the prefix from inline rename in a non-zh locale', async () => {
@@ -479,7 +484,7 @@ describe('coordinator room title localization', () => {
     useRooms.setState((s) => ({ rooms: s.rooms.map((r) => (r.id === id ? { ...r, title: 'Muse · 管理员调度' } : r)) }))
     root = createRoot(container as unknown as Element)
     await act(async () => {
-      root!.render(createElement(RoomList))
+      root!.render(createElement(BotList))
     })
 
     await fire(findButton(container, 'Actions for Muse · Admin-managed')!, 'click')
@@ -498,7 +503,7 @@ describe('coordinator room title localization', () => {
     expect(roomDisplayTitle(renamed)).toBe('Muse 2 · 管理者管理')
   })
 
-  it('lists platform group chat bots under Group chats with bot actions except Pin', async () => {
+  it('lists platform group chat bots in the workspace list with full bot actions', async () => {
     useBotStore.setState({
       bots: [{
         ...museBot,
@@ -507,9 +512,11 @@ describe('coordinator room title localization', () => {
         platformId: 'grok',
         isGroup: true,
         unread: 3,
+        groupId: 'g-work',
         accountIds: ['acc_room'],
         activeAccountId: 'acc_room'
       }],
+      groups: [{ id: 'g-work', name: 'Workspace' }],
       accounts: {
         acc_room: { id: 'acc_room', platformId: 'grok', displayName: 'Grok', handle: 'grok', status: 'online' }
       },
@@ -518,19 +525,17 @@ describe('coordinator room title localization', () => {
     })
     root = createRoot(container as unknown as Element)
     await act(async () => {
-      root!.render(createElement(RoomList))
+      root!.render(createElement(BotList))
     })
 
     expect(container.textContent).toContain('Research Room')
-    expect(allNodes(container).some((node) => node.attributes?.['data-group-chat-bot'] === 'room-bot')).toBe(true)
     expect(allNodes(container).some((node) => node.attributes?.['data-bot-row'] !== undefined)).toBe(true)
     expect(allNodes(container).some((node) => node.textContent.trim() === '3')).toBe(true)
 
     await fire(findButton(container, 'Actions for Research Room')!, 'click')
     expect(findButton(container, 'Rename')).toBeDefined()
     expect(findButton(container, 'Bot appearance')).toBeDefined()
-    expect(findButton(container, 'Pin')).toBeUndefined()
-    expect(findButton(container, 'Unpin')).toBeUndefined()
+    expect(findButton(container, 'Pin')).toBeDefined()
     expect(findButton(container, 'Delete bot')).toBeDefined()
   })
 })

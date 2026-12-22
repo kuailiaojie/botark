@@ -2971,4 +2971,13 @@ export const JA: Record<string, string> = {
   "Turn completed.": "ターンが完了しました。",
   "Approval needed to continue.": "続行には承認が必要です。",
   "Room run completed.": "ルームの実行が完了しました。",
+  "Room appearance": "ルームの外観",
+  "Use member avatars": "メンバーのアバターを使う",
+  "Group room name": "グループルーム名",
+  "{0} decisions": "決定 {0} 件",
+  "Not directly connected": "直接接続されていません",
+  "Open group": "グループを開く",
+  "Open group chat": "グループチャットを開く",
+  "Replying…": "返信中…",
+  "No group rooms yet. Start a group chat with your bots or create a room across desktops.": "グループルームはまだありません。ボットとグループチャットを始めるか、デスクトップ間のルームを作成してください。",
 }

@@ -12,6 +12,7 @@ import {
   clearRoomTranscript,
   deleteRoom,
   flushRoomPersistence,
+  markRoomRead,
   renameRoom,
   setRoomAdministrator,
   stopRoom,
@@ -51,6 +52,20 @@ afterEach(() => {
   for (const room of useRooms.getState().rooms) stopRoom(room.id)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('counts bot replies as unread only when the room is not open, and clears them when read', async () => {
+  fixture('manual', async () => 'Done')
+  useBotStore.setState({ selectedBotId: 'another-bot' })
+  await submitBrief('room', '@Muse check')
+  expect(useRooms.getState().rooms[0]?.unread).toBe(1)
+  markRoomRead('room')
+  expect(useRooms.getState().rooms[0]?.unread).toBeUndefined()
+
+  fixture('manual', async () => 'Done')
+  useBotStore.setState({ selectedBotId: 'room' })
+  await submitBrief('room', '@Muse check')
+  expect(useRooms.getState().rooms[0]?.unread).toBeUndefined()
 })
 
 it('shows Grok text and files before a room turn completes and stores one final reply', async () => {

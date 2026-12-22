@@ -2845,4 +2845,13 @@ export const ES: Record<string, string> = {
   "Turn completed.": "Turno completado.",
   "Approval needed to continue.": "Se necesita aprobación para continuar.",
   "Room run completed.": "Ejecución de la sala completada.",
+  "Room appearance": "Aspecto de la sala",
+  "Use member avatars": "Usar avatares de los miembros",
+  "Group room name": "Nombre de la sala de grupo",
+  "{0} decisions": "{0} decisiones",
+  "Not directly connected": "Sin conexión directa",
+  "Open group": "Abrir grupo",
+  "Open group chat": "Abrir chat grupal",
+  "Replying…": "Respondiendo…",
+  "No group rooms yet. Start a group chat with your bots or create a room across desktops.": "Aún no hay salas de grupo. Inicia un chat grupal con tus bots o crea una sala entre escritorios.",
 }

@@ -67,6 +67,12 @@ export interface CollabRoom {
   id: string
   title: string
   pinned?: boolean
+  /** Local unread bot replies since the room was last opened. */
+  unread?: number
+  /** Optional local room appearance (photo or Grok Bot character). */
+  avatar?: string
+  avatarShape?: string
+  avatarColor?: string
   members: RoomMember[]
   messages: RoomMessage[]
   mode: 'manual' | 'auto'

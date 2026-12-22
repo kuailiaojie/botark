@@ -149,6 +149,10 @@ export const useRooms = create<RoomState>()(
                   id: String(r.id),
                   title: typeof r.title === 'string' && r.title.trim() ? r.title : '协作讨论',
                   pinned: typeof r.pinned === 'boolean' ? r.pinned : undefined,
+                  unread: typeof r.unread === 'number' && Number.isFinite(r.unread) && r.unread > 0 ? Math.floor(r.unread) : undefined,
+                  avatar: typeof r.avatar === 'string' ? r.avatar : undefined,
+                  avatarShape: typeof r.avatarShape === 'string' ? r.avatarShape : undefined,
+                  avatarColor: typeof r.avatarColor === 'string' ? r.avatarColor : undefined,
                   members: Array.isArray(r.members) ? (r.members as RoomMember[]).map((m) => ({
                     ...m,
                     cursor: typeof m.cursor === 'number' && Number.isFinite(m.cursor) ? Math.max(0, Math.floor(m.cursor)) : 0,
@@ -427,8 +431,63 @@ export function roomSlackDestination(room: CollabRoom): SlackDestination | undef
   return binding
 }
 
+function isViewingRoom(id: string): boolean {
+  const state = useBotStore.getState()
+  return state.selectedBotId === id && !state.settingsOpen && !state.canvasOpen
+}
+
+function countNewBotMessages(prev: readonly RoomMessage[], next: readonly RoomMessage[]): number {
+  if (next.length <= prev.length) return 0
+  return next.slice(prev.length).filter((message) =>
+    !message.notice &&
+    message.author !== 'Tool' &&
+    !message.localOnly &&
+    !isHumanRoomMessage(message) &&
+    !message.author.startsWith('Slack ')
+  ).length
+}
+
+function withRoomUnread(prev: CollabRoom, next: CollabRoom): CollabRoom {
+  const added = countNewBotMessages(prev.messages, next.messages)
+  if (added <= 0 || isViewingRoom(prev.id)) return next
+  return { ...next, unread: (prev.unread ?? 0) + added }
+}
+
 function update(id: string, fn: (room: CollabRoom) => CollabRoom) {
-  useRooms.setState((s) => ({ rooms: s.rooms.map((r) => (r.id === id ? fn(r) : r)) }))
+  useRooms.setState((s) => ({
+    rooms: s.rooms.map((r) => (r.id === id ? withRoomUnread(r, fn(r)) : r))
+  }))
+}
+
+export function markRoomRead(id: string) {
+  const room = roomById(id)
+  if (!room || !room.unread) return
+  update(id, (r) => ({ ...r, unread: undefined }))
+}
+
+export function setRoomAvatar(id: string, avatar: string | undefined) {
+  update(id, (r) => {
+    const { avatar: _drop, ...rest } = r
+    return avatar ? { ...rest, avatar } : rest
+  })
+}
+
+export function setRoomCharacter(id: string, character: { shape?: string; color?: string }) {
+  update(id, (r) => {
+    const { avatar: _drop, ...rest } = r
+    return {
+      ...rest,
+      avatarShape: character.shape ?? r.avatarShape,
+      avatarColor: character.color ?? r.avatarColor
+    }
+  })
+}
+
+export function resetRoomAppearance(id: string) {
+  update(id, (r) => {
+    const { avatar: _a, avatarShape: _s, avatarColor: _c, ...rest } = r
+    return rest
+  })
 }
 
 function recordHandoff(roomId: string, post: RoomMessage, botId: string) {
@@ -1539,12 +1598,12 @@ async function runRoomLoop(
         } : m)
         : latest.members
       useRooms.setState((s) => ({
-        rooms: s.rooms.map((r) => r.id === id ? advanceRoomMemory({
+        rooms: s.rooms.map((r) => r.id === id ? withRoomUnread(r, advanceRoomMemory({
           ...r,
           finalId: done ? post.id : undefined,
           messages: appendPost ? [...r.messages, post] : r.messages,
           members
-        }) : r),
+        })) : r),
         speakers: clearRoomSpeaker(s, id, member.name),
         liveReplies: { ...s.liveReplies, [id]: undefined }
       }))
