@@ -660,6 +660,7 @@ describe('sidebar overlay lock and inline rename', () => {
       localBots: [],
       pendingBots: [],
       botApprovals: [],
+      relay: { enabled: false, url: null, status: 'off', error: null },
       rooms: [{
         roomId: 'peer-room',
         title: '默认群组房间',
@@ -765,6 +766,7 @@ describe('sidebar overlay lock and inline rename', () => {
       localBots: [],
       pendingBots: [],
       botApprovals: [],
+      relay: { enabled: false, url: null, status: 'off', error: null },
       rooms: [{
         roomId: 'peer-room',
         title: '默认群组房间',
@@ -843,6 +845,7 @@ describe('sidebar overlay lock and inline rename', () => {
       localBots: [],
       pendingBots: [],
       botApprovals: [],
+      relay: { enabled: false, url: null, status: 'off', error: null },
       rooms: [{
         roomId: 'peer-room',
         title: '默认群组房间',
@@ -964,6 +967,7 @@ describe('sidebar overlay lock and inline rename', () => {
       localBots: [],
       pendingBots: [],
       botApprovals: [],
+      relay: { enabled: false, url: null, status: 'off', error: null },
       rooms: [room('room-a'), room('room-b')],
       roomTranscripts: {}
     }

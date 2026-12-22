@@ -474,7 +474,8 @@ describe('coordinator room title localization', () => {
         roomTranscripts: {},
         localBots: [],
         pendingBots: [],
-        botApprovals: []
+        botApprovals: [],
+        relay: { enabled: false, url: null, status: 'off', error: null }
       }
     })
     usePeerRoomPrefs.setState({ pinned: {}, lastRead: {}, appearance: {} })
