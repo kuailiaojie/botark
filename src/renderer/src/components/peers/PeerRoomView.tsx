@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Archive, ArchiveRestore, ArrowUp, ChevronRight, Volume2, VolumeX } from 'lucide-react'
 import type { PeerRoomView as PeerRoom } from '@shared/peerSync'
 import { PaneHeader } from '@/components/layout/PaneHeader'
@@ -10,9 +10,11 @@ import { cn } from '@/lib/cn'
 import { desktopCopy, useDesktopLocale } from '@/lib/desktopCopy'
 import { useT } from '@/lib/i18n'
 import { shortcutLabel } from '@/lib/shortcuts'
+import { resizeComposerTextarea } from '@/lib/composerAutosize'
 import { usePeerSyncState } from '@/services/peerSyncBridge'
 import { usePeerSelection } from '@/services/peerSelection'
 import { usePeerRoomPrefs } from './peerRoomPrefs'
+import { markPeerRoomReadIfViewing } from './peerRoomRead'
 import { useBotStore } from '@/store/botStore'
 import { RoomAvatarCluster } from '@/rooms/RoomAvatarCluster'
 
@@ -98,15 +100,31 @@ function RoomConversation({ room }: { room: PeerRoom }) {
   const sync = getBridge()?.peerSync
   const infoOpen = useBotStore((s) => s.infoPanelOpen)
   const toggleInfoPanel = useBotStore((s) => s.toggleInfoPanel)
-  const markRead = usePeerRoomPrefs((s) => s.markRead)
   const appearance = usePeerRoomPrefs((s) => s.appearance[room.roomId])
   const open = !room.left && !room.adminRevoked && !room.conflict
   const names = new Map(room.members.map((member) => [member.peerId, member.label || member.peerId.slice(0, 8)]))
   const lastAt = messages.at(-1)?.at
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const MAX_COMPOSER_HEIGHT = 200
+
+  const resize = useCallback(() => {
+    resizeComposerTextarea(textareaRef.current, MAX_COMPOSER_HEIGHT)
+  }, [])
+
+  useLayoutEffect(() => {
+    resize()
+  }, [body, resize])
 
   useEffect(() => {
-    markRead(room.roomId, lastAt ?? Date.now())
-  }, [room.roomId, messages.length, lastAt, markRead])
+    const markVisible = () => markPeerRoomReadIfViewing(room.roomId, lastAt ?? Date.now())
+    markVisible()
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', markVisible)
+    if (typeof window !== 'undefined') window.addEventListener('focus', markVisible)
+    return () => {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', markVisible)
+      if (typeof window !== 'undefined') window.removeEventListener('focus', markVisible)
+    }
+  }, [room.roomId, messages.length, lastAt])
 
   const pseudoMembers = useMemo(
     () =>
@@ -294,6 +312,7 @@ function RoomConversation({ room }: { room: PeerRoom }) {
           >
             <div className="flex items-end gap-0.5">
               <textarea
+                ref={textareaRef}
                 value={body}
                 rows={1}
                 onChange={(event) => setBody(event.target.value)}

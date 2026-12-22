@@ -10,6 +10,7 @@ import { NEW_ROOM_ID } from '@/rooms/roomExport'
 import { usePrefsStore } from '@/store/prefsStore'
 import type { Bot } from '@/types'
 import { BotList } from './BotList'
+import { PeerRoomInspectorPanel } from '@/components/peers/PeerRoomInspectorPanel'
 import { BotListItem, type BotRowLayout } from './BotListItem'
 
 const peerMock = vi.hoisted(() => ({
@@ -810,6 +811,73 @@ describe('sidebar overlay lock and inline rename', () => {
     await fire(findByAttr(container, 'aria-label', 'Actions for 默认群组房间')!, 'click')
     await fire(findItem(container, 'Mute room')!, 'click')
     expect(sync.setRoomMuted).toHaveBeenCalledWith('peer-room', true)
+
+    await fire(findByAttr(container, 'aria-label', 'Actions for 默认群组房间')!, 'click')
+    await fire(findItem(container, 'Leave room')!, 'click')
+    expect(sync.leaveRoom).not.toHaveBeenCalled()
+    expect(findItem(container, 'Confirm')).toBeDefined()
+    await fire(findItem(container, 'Confirm')!, 'click')
+    expect(sync.leaveRoom).toHaveBeenCalledWith('peer-room')
+    delete (globalThis.window as unknown as { electron?: unknown }).electron
+  })
+
+  it('requires a second click and catches errors when leaving a PeerSync room from the sidebar', async () => {
+    const sync = {
+      renameRoom: vi.fn(async () => peerMock.state!),
+      setRoomMuted: vi.fn(async () => peerMock.state!),
+      setRoomArchived: vi.fn(async () => peerMock.state!),
+      leaveRoom: vi.fn(async () => {
+        throw new Error('leave failed')
+      })
+    }
+    ;(globalThis.window as unknown as { electron?: unknown }).electron = { peerSync: sync }
+    peerMock.state = {
+      running: true,
+      disabledReason: null,
+      port: 1,
+      hosts: [],
+      inviteToken: null,
+      inviteExpiresAt: null,
+      peers: [],
+      transcripts: {},
+      localBots: [],
+      pendingBots: [],
+      botApprovals: [],
+      rooms: [{
+        roomId: 'peer-room',
+        title: '默认群组房间',
+        epoch: 1,
+        joinedEpoch: 1,
+        role: 'admin',
+        muted: false,
+        archived: false,
+        left: false,
+        adminRevoked: false,
+        conflict: null,
+        members: [{ peerId: 'p1', role: 'admin', joinedEpoch: 1, label: 'Ada', linked: true }],
+        bots: []
+      }],
+      roomTranscripts: {}
+    }
+    useBotStore.setState({
+      bots: [makeBot()],
+      groups: [{ id: 'grp-a', name: 'Workspace' }],
+      sidebarCollapsed: false
+    })
+    await act(async () => {
+      root.render(createElement(BotList))
+    })
+
+    await fire(findByAttr(container, 'aria-label', 'Actions for 默认群组房间')!, 'click')
+    await fire(findItem(container, 'Leave room')!, 'click')
+    expect(sync.leaveRoom).not.toHaveBeenCalled()
+    expect(findItem(container, 'Confirm')).toBeDefined()
+
+    await fire(findItem(container, 'Confirm')!, 'click')
+    expect(sync.leaveRoom).toHaveBeenCalledWith('peer-room')
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('leave failed')
+    })
     delete (globalThis.window as unknown as { electron?: unknown }).electron
   })
 
@@ -861,6 +929,60 @@ describe('sidebar overlay lock and inline rename', () => {
     )).toBe(true)
     expect(findByAttr(container, 'aria-label', 'New group chat')).toBeDefined()
     expect(findByAttr(container, 'aria-label', 'New room')).toBeDefined()
+  })
+
+
+  it('resets PeerRoomInspectorPanel leave/rename confirmation state when keyed to another room', async () => {
+    const sync = {
+      leaveRoom: vi.fn(async () => peerMock.state!),
+      renameRoom: vi.fn(async () => peerMock.state!)
+    }
+    ;(globalThis.window as unknown as { electron?: unknown }).electron = { peerSync: sync }
+    const room = (roomId: string) => ({
+      roomId,
+      title: `Room ${roomId}`,
+      epoch: 1,
+      joinedEpoch: 1,
+      role: 'admin' as const,
+      muted: false,
+      archived: false,
+      left: false,
+      adminRevoked: false,
+      conflict: null,
+      members: [{ peerId: 'p1', role: 'admin' as const, joinedEpoch: 1, label: 'Ada', linked: true }],
+      bots: []
+    })
+    peerMock.state = {
+      running: true,
+      disabledReason: null,
+      port: 1,
+      hosts: [],
+      inviteToken: null,
+      inviteExpiresAt: null,
+      peers: [],
+      transcripts: {},
+      localBots: [],
+      pendingBots: [],
+      botApprovals: [],
+      rooms: [room('room-a'), room('room-b')],
+      roomTranscripts: {}
+    }
+    await act(async () => {
+      root.render(createElement(PeerRoomInspectorPanel, { key: 'room-a', roomId: 'room-a' }))
+    })
+    const leaveButton = () => allNodes(container).find((node) =>
+      node.nodeName === 'BUTTON' && ['Leave room', 'Confirm'].includes(node.textContent.trim())
+    )
+    expect(leaveButton()?.textContent.trim()).toBe('Leave room')
+    await fire(leaveButton()!, 'click')
+    expect(leaveButton()?.textContent.trim()).toBe('Confirm')
+
+    await act(async () => {
+      root.render(createElement(PeerRoomInspectorPanel, { key: 'room-b', roomId: 'room-b' }))
+    })
+    expect(container.textContent).toContain('Room room-b')
+    expect(leaveButton()?.textContent.trim()).toBe('Leave room')
+    delete (globalThis.window as unknown as { electron?: unknown }).electron
   })
 
 })

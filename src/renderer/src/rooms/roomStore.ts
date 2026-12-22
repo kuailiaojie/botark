@@ -8,6 +8,7 @@ import { getBridge } from '@/lib/bridge'
 import { cancelPlatformTurn, useBotStore, type DeliverOutcome } from '@/store/botStore'
 import { useOutboxStore } from '@/store/outboxStore'
 import { isSupersededTurnError, SEND_HARD_TIMEOUT_MS, SEND_TIMEOUT_TEXT, SendTimeoutError, withTimeout } from '@/store/delivery'
+import { registerLocalRoomsProvider } from '@/lib/workspaceNavigation'
 import type { Bot } from '@/types'
 import {
   classifyRoomReply,
@@ -180,6 +181,8 @@ export const useRooms = create<RoomState>()(
     }
   )
 )
+
+registerLocalRoomsProvider(() => useRooms.getState().rooms)
 
 const isConnectedStatus = (status?: ConnectionStatus) =>
   status === 'online' || status === 'attention' || status === 'busy'
@@ -431,9 +434,13 @@ export function roomSlackDestination(room: CollabRoom): SlackDestination | undef
   return binding
 }
 
-function isViewingRoom(id: string): boolean {
+export function isViewingRoom(id: string): boolean {
   const state = useBotStore.getState()
-  return state.selectedBotId === id && !state.settingsOpen && !state.canvasOpen
+  if (state.selectedBotId !== id || state.settingsOpen || state.canvasOpen || state.webSessionOpen) return false
+  if (typeof document === 'undefined') return true
+  if (document.visibilityState === 'hidden') return false
+  if (typeof document.hasFocus === 'function' && !document.hasFocus()) return false
+  return true
 }
 
 function countNewBotMessages(prev: readonly RoomMessage[], next: readonly RoomMessage[]): number {
@@ -463,6 +470,12 @@ export function markRoomRead(id: string) {
   const room = roomById(id)
   if (!room || !room.unread) return
   update(id, (r) => ({ ...r, unread: undefined }))
+}
+
+/** Clear unread only while the room is actually visible on screen. */
+export function markRoomReadIfViewing(id: string) {
+  if (!isViewingRoom(id)) return
+  markRoomRead(id)
 }
 
 export function setRoomAvatar(id: string, avatar: string | undefined) {

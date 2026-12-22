@@ -10,7 +10,7 @@ import { SidebarRow, type SidebarRowLayout } from '@/components/sidebar/SidebarR
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
 import { useBotStore } from '@/store/botStore'
-import { isHumanRoomMessage, stripFinalPrefix, type CollabRoom } from './model'
+import { isHumanRoomMessage, roomMediaPreview, stripFinalPrefix, type CollabRoom } from './model'
 import { RoomAvatarCluster } from './RoomAvatarCluster'
 import { RoomAvatarEditorDialog } from './RoomAvatarEditorDialog'
 import { exportRoomMarkdownFile, NEW_ROOM_ID } from './roomExport'
@@ -104,7 +104,7 @@ export const RoomSidebarItem = memo(function RoomSidebarItem({
   const lastBody =
     lastText ||
     (lastMsg?.references?.length ? `📎 ${lastMsg.references[0]!.label}` : '') ||
-    (lastMsg?.media?.length ? `📎 ${lastMsg.media[0]!.name ?? 'Attachment'}` : '')
+    (lastMsg?.media?.length ? roomMediaPreview(lastMsg.media) : '')
   const preview = speaker
     ? `@${speaker}…`
     : lastMsg && lastBody

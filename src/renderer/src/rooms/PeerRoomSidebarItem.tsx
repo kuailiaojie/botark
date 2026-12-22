@@ -48,6 +48,8 @@ export const PeerRoomSidebarItem = memo(function PeerRoomSidebarItem({
   const setAppearance = usePeerRoomPrefs((s) => s.setAppearance)
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useState(false)
+  const [leaveError, setLeaveError] = useState<string>()
   const [avatarEditorOpen, setAvatarEditorOpen] = useState(false)
   const rowRef = useRef<HTMLButtonElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -134,8 +136,23 @@ export const PeerRoomSidebarItem = memo(function PeerRoomSidebarItem({
       {sync && !room.left && (
         <>
           <MenuSeparator />
-          <MenuItem danger onSelect={() => void sync.leaveRoom(room.roomId)}>
-            <LogOut aria-hidden /> {t('Leave room')}
+          <MenuItem
+            danger
+            className={cn(confirmLeave && 'bg-status-error/10 data-[highlighted]:bg-status-error/15')}
+            onSelect={(event) => {
+              if (!confirmLeave) {
+                event.preventDefault()
+                setConfirmLeave(true)
+                return
+              }
+              setConfirmLeave(false)
+              setLeaveError(undefined)
+              void sync.leaveRoom(room.roomId).catch((err: unknown) => {
+                setLeaveError(err instanceof Error ? err.message : String(err))
+              })
+            }}
+          >
+            <LogOut aria-hidden /> {confirmLeave ? t('Confirm') : t('Leave room')}
           </MenuItem>
         </>
       )}
@@ -148,7 +165,10 @@ export const PeerRoomSidebarItem = memo(function PeerRoomSidebarItem({
         layout={layout}
         selected={selected}
         menuOpen={menuOpen}
-        onMenuOpenChange={(open) => setMenuOpen(open)}
+        onMenuOpenChange={(open) => {
+          setMenuOpen(open)
+          if (!open) setConfirmLeave(false)
+        }}
         menuTriggerLabel={t('Actions for {name}', { name: room.title })}
         menuContent={menuContent}
         menuContentClassName="min-w-48"
@@ -180,6 +200,11 @@ export const PeerRoomSidebarItem = memo(function PeerRoomSidebarItem({
         rowRef={rowRef}
         rootRef={rootRef}
       />
+      {leaveError && (
+        <p role="alert" className="px-2 pb-1 text-[11.5px] text-status-error">
+          {leaveError}
+        </p>
+      )}
       <RoomAvatarEditorDialog
         open={avatarEditorOpen}
         onOpenChange={setAvatarEditorOpen}

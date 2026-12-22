@@ -79,7 +79,15 @@ export function PeerRoomInspectorPanel({ roomId }: { roomId: string }) {
   const [renaming, setRenaming] = useState(false)
   const [avatarEditorOpen, setAvatarEditorOpen] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
+  const [leaveError, setLeaveError] = useState<string>()
   const sync = getBridge()?.peerSync
+  // Defensive reset even if a caller mounts the inspector without a key.
+  useEffect(() => {
+    setRenaming(false)
+    setAvatarEditorOpen(false)
+    setConfirmLeave(false)
+    setLeaveError(undefined)
+  }, [roomId])
   if (!room) return null
   const online = !room.left && !room.adminRevoked && !room.conflict
   const canManage = Boolean(sync && room.role === 'admin' && online)
@@ -248,7 +256,11 @@ export function PeerRoomInspectorPanel({ roomId }: { roomId: string }) {
                         setConfirmLeave(true)
                         return
                       }
-                      void sync.leaveRoom(room.roomId)
+                      setConfirmLeave(false)
+                      setLeaveError(undefined)
+                      void sync.leaveRoom(room.roomId).catch((err: unknown) => {
+                        setLeaveError(err instanceof Error ? err.message : String(err))
+                      })
                     }}
                   >
                     <LogOut className="size-3.5" />
@@ -257,6 +269,7 @@ export function PeerRoomInspectorPanel({ roomId }: { roomId: string }) {
                 )}
               </div>
             )}
+            {leaveError && <p role="alert" className="text-[11.5px] text-status-error">{leaveError}</p>}
           </div>
         </Section>
       </div>

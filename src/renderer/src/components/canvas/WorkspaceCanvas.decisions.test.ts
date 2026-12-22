@@ -642,4 +642,43 @@ describe('WorkspaceCanvas Decision Inbox integration', () => {
     expect(useBotStore.getState().canvasOpen).toBe(false)
     expect(useBotStore.getState().selectedBotId).toBe('room-launch')
   })
+
+  it('shows media-only previews for local rooms in the workbench group rooms card', async () => {
+    const base = {
+      members: [],
+      mode: 'auto' as const,
+      limit: 6,
+      brief: ''
+    }
+    const rooms: CollabRoom[] = [
+      {
+        ...base,
+        id: 'room-image',
+        title: 'Image Room',
+        messages: [{ id: 'i1', author: 'Muse', authorBotId: 'bot_muse', text: '', media: [{ kind: 'image', path: '/tmp/photo.png' }], createdAt: 10 }]
+      },
+      {
+        ...base,
+        id: 'room-video',
+        title: 'Video Room',
+        messages: [{ id: 'v1', author: 'Muse', authorBotId: 'bot_muse', text: '', media: [{ kind: 'file', path: '/tmp/demo.mp4', name: 'demo.mp4' }], createdAt: 20 }]
+      },
+      {
+        ...base,
+        id: 'room-file',
+        title: 'File Room',
+        messages: [{ id: 'f1', author: 'Muse', authorBotId: 'bot_muse', text: '', media: [{ kind: 'file', path: '/tmp/report.pdf', name: 'report.pdf' }], createdAt: 30 }]
+      }
+    ]
+    useRooms.setState({ rooms, speakers: {} })
+    useBotStore.setState({ canvasOpen: true })
+    await mountCanvas()
+
+    const card = allNodes(host).find((node) => node.attributes?.['data-testid'] === 'workspace-rooms')!
+    expect(card).toBeDefined()
+    expect(card.textContent).toContain('[Image] photo.png')
+    expect(card.textContent).toContain('[Video] demo.mp4')
+    expect(card.textContent).toContain('report.pdf')
+  })
+
 })

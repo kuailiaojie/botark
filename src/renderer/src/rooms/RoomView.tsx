@@ -21,6 +21,7 @@ import {
 import { TranscriptSearchBar, TranscriptSearchButton } from '@/components/chat/TranscriptSearchBar'
 import { RoomOutboxPanel } from '@/components/outbox/OutboxPanel'
 import { revealTranscriptRow } from '@/lib/transcriptFocus'
+import { resizeComposerTextarea } from '@/lib/composerAutosize'
 import { focusRoomMessage, ROOM_FOCUS_EVENT, takeRoomMessageFocus } from './roomFocus'
 import { MarkdownText } from '@/components/chat/MarkdownText'
 import { MediaPreview } from '@/components/chat/MediaPreview'
@@ -73,7 +74,7 @@ import { exportRoomJsonFile, exportRoomMarkdownFile, NEW_ROOM_ID } from './roomE
 import {
   addRoom,
   continueRoom,
-  markRoomRead,
+  markRoomReadIfViewing,
   retryRoomBrief,
   roomSlackDestination,
   stopRoom,
@@ -751,9 +752,7 @@ export function RoomView({ id }: { id: string }) {
   const resize = useCallback(() => {
     const el = textareaRef.current
     if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT)}px`
-    setMultiline(el.scrollHeight > 40)
+    setMultiline(resizeComposerTextarea(el, MAX_COMPOSER_HEIGHT))
   }, [])
 
   useLayoutEffect(() => {
@@ -777,7 +776,14 @@ export function RoomView({ id }: { id: string }) {
   }, [id])
 
   useEffect(() => {
-    markRoomRead(id)
+    const markVisible = () => markRoomReadIfViewing(id)
+    markVisible()
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', markVisible)
+    if (typeof window !== 'undefined') window.addEventListener('focus', markVisible)
+    return () => {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', markVisible)
+      if (typeof window !== 'undefined') window.removeEventListener('focus', markVisible)
+    }
   }, [id, room?.messages.length])
 
   useEffect(() => {
@@ -886,9 +892,11 @@ export function RoomView({ id }: { id: string }) {
   const hermesAccount = room.members.find((m) => m.platform === 'hermes')?.accountId
   const slackDestination = roomSlackDestination(room)
   const slackLabel = (slackDestination?.channel ?? room.slackChannel ?? audience?.replace(/^Slack\s+/, ''))?.trim()
-  const roomStatusLine = room.finalId
-    ? desktopCopy("已定稿", "Finalized")
-    : desktopCopy("{0} 位成员", "{0} Members", [room.members.length])
+  const roomStatusLine = speaker
+    ? `@${speaker} ${desktopCopy("正在回复…", "Replying…")}`
+    : room.finalId
+      ? desktopCopy("已定稿", "Finalized")
+      : desktopCopy("{0} 位成员", "{0} Members", [room.members.length])
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">

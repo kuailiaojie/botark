@@ -290,7 +290,7 @@ export default function App() {
           asideOpen={infoOpen}
           sidebar={<Sidebar onAddBot={() => setAddBotOpen(true)} />}
           main={
-            <ErrorBoundary surface={settingsOpen ? desktopCopy("管理控制台", "Management Console") : desktopCopy("对话区", "Conversation")} resetKey={settingsOpen ? 'settings' : canvasOpen ? 'canvas' : selectedPeerRoomId ?? selectedPeerId ?? selectedBotId}>
+            <ErrorBoundary surface={settingsOpen ? desktopCopy("管理控制台", "Management Console") : desktopCopy("对话区", "Conversation")} resetKey={settingsOpen ? 'settings' : canvasOpen ? 'canvas' : selectedPeerRoomId ? `peer-room:${selectedPeerRoomId}` : selectedPeerId ?? selectedBotId}>
               <Suspense fallback={null}>
                 {settingsOpen ? <SettingsView /> : canvasOpen ? (
                   <ErrorBoundary surface={desktopCopy("工作台", "Workspace")} resetKey="canvas">
@@ -301,12 +301,15 @@ export default function App() {
             </ErrorBoundary>
           }
           aside={
-            <ErrorBoundary surface={desktopCopy("右侧面板", "Right-side panel")} resetKey={selectedBotId}>
+            <ErrorBoundary
+              surface={desktopCopy("右侧面板", "Right-side panel")}
+              resetKey={selectedPeerRoomId ? `peer-room:${selectedPeerRoomId}` : selectedBotId}
+            >
               <Suspense fallback={null}>
                 {activeRoom ? (
                   <RoomInspectorPanel room={activeRoom} />
                 ) : selectedPeerRoomId && !creatingPeerRoom ? (
-                  <PeerRoomInspectorPanel roomId={selectedPeerRoomId} />
+                  <PeerRoomInspectorPanel key={selectedPeerRoomId} roomId={selectedPeerRoomId} />
                 ) : (
                   <OnDemandMount open={infoOpen}><InfoPanel /></OnDemandMount>
                 )}

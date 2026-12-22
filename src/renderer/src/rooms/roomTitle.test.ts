@@ -8,6 +8,8 @@ import type { Bot } from '@/types'
 import type { CollabRoom } from './model'
 import { flushRoomPersistence, renameRoom, setRoomAdministrator, stopRoom, useRooms } from './roomStore'
 import { roomDisplayTitle } from './roomTitle'
+import { usePeerSyncState } from '@/services/peerSyncBridge'
+import { usePeerRoomPrefs } from '@/components/peers/peerRoomPrefs'
 import { BotList } from '@/components/sidebar/BotList'
 
 vi.hoisted(() => {
@@ -435,6 +437,59 @@ describe('coordinator room title localization', () => {
     })
     expect(container.textContent).toContain('Muse · 管理者管理')
     expect(container.textContent).not.toContain('Muse · 管理员调度')
+  })
+
+  it('lists local and PeerSync rooms in the unified workspace order in CommandPalette', async () => {
+    useRooms.setState({
+      rooms: [
+        { id: 'room-local', title: 'Local Room', members: [], messages: [], mode: 'auto', limit: 4, brief: '' }
+      ],
+      speakers: {},
+      errors: {}
+    })
+    usePeerSyncState.setState({
+      state: {
+        running: true,
+        disabledReason: null,
+        port: 1,
+        hosts: [],
+        inviteToken: null,
+        inviteExpiresAt: null,
+        peers: [],
+        transcripts: {},
+        rooms: [{
+          roomId: 'peer-room-1',
+          title: 'Peer Room',
+          epoch: 1,
+          joinedEpoch: 1,
+          role: 'admin',
+          muted: false,
+          archived: false,
+          left: false,
+          adminRevoked: false,
+          conflict: null,
+          members: [{ peerId: 'p1', role: 'admin', joinedEpoch: 1, label: 'Ada', linked: true }],
+          bots: []
+        }],
+        roomTranscripts: {},
+        localBots: [],
+        pendingBots: [],
+        botApprovals: []
+      }
+    })
+    usePeerRoomPrefs.setState({ pinned: {}, lastRead: {}, appearance: {} })
+    useBotStore.setState({ paletteOpen: true, paletteKey: 1, paletteQuery: '' })
+    root = createRoot(container as unknown as Element)
+    await act(async () => {
+      root!.render(createElement(CommandPalette))
+    })
+    const text = container.textContent ?? ''
+    expect(text).toContain('Local Room')
+    expect(text).toContain('Peer Room')
+    expect(text.indexOf('Muse')).toBeLessThan(text.indexOf('Local Room'))
+    expect(text.indexOf('Local Room')).toBeLessThan(text.indexOf('Peer Room'))
+    usePeerSyncState.setState({ state: null })
+    usePeerRoomPrefs.setState({ pinned: {}, lastRead: {}, appearance: {} })
   })
 
   it('seeds inline rename with the canonical title and skips no-op commits', async () => {

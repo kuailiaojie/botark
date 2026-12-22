@@ -15,7 +15,7 @@ import { RoomAvatarCluster } from '@/rooms/RoomAvatarCluster'
 import { roomDisplayTitle } from '@/rooms/roomTitle'
 import { useRooms } from '@/rooms/roomStore'
 import { NEW_ROOM_ID } from '@/rooms/roomExport'
-import { isHumanRoomMessage, stripFinalPrefix, type CollabRoom } from '@/rooms/model'
+import { isHumanRoomMessage, roomMediaPreview, stripFinalPrefix, type CollabRoom } from '@/rooms/model'
 import type { PeerRoomView } from '@shared/peerSync'
 import type { Bot } from '@/types'
 import { openCanvasSource } from './canvasNavigation'
@@ -137,7 +137,10 @@ export function WorkspaceRoomsCard() {
       const speaker = speakers[room.id]
       const last = room.messages.at(-1)
       const lastText = last ? stripFinalPrefix(last.text).replace(/\s+/g, ' ').trim() : ''
-      const body = lastText || (last?.references?.length ? `📎 ${last.references[0]!.label}` : '')
+      const body =
+        lastText ||
+        (last?.references?.length ? `📎 ${last.references[0]!.label}` : '') ||
+        (last?.media?.length ? roomMediaPreview(last.media) : '')
       const preview = speaker
         ? `@${speaker}…`
         : last && body
