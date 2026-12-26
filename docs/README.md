@@ -29,3 +29,9 @@ Technical documentation for the four personal agent platforms supported in BotAr
 | **Meta Muse** (`muse.ai`) | [`docs/museai/protocol.md`](./museai/protocol.md) | `Noise_XX_25519_ChaChaPoly_SHA256` WebSocket gateway, batch OTP sign-in, approvals, schedules, files & cloud VM |
 | **Hark** (`hark.com`) | [`docs/hark/protocol.md`](./hark/protocol.md) | Session auth, NDJSON streaming, home cards, scheduled tasks, cloud browser preview & workspace connectors |
 | **Gemini Web** (`gemini.google.com`) | [`docs/gemini-web/README.md`](./gemini-web/README.md) | Isolated Google partition sign-in, `WIZ_global_data` / `AF_initDataCallback` bootstrap, `batchexecute` `StreamGenerate` streaming, Gems & cloud history sync |
+
+### Investigated — not integrated
+
+| Platform | Findings | Verdict |
+| :--- | :--- | :--- |
+| **Pickle** (`pickle.com`, 피클) | [`docs/pickle/README.md`](./pickle/README.md) | Closed mobile-only app; no public API/SDK/MCP/web client; internal app API requires Play Integrity app-proof and is prohibited by ToS and `security.txt`. No adapter. |
